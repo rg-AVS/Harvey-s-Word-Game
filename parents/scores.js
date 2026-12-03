@@ -160,7 +160,7 @@ function report(data, refresh) {
   try { users = (await api('users.php')).users; }
   catch (e) {
     app.replaceChildren(topLinks(), h('h1', {}, 'Scores 📊'), h('section', { class: 'p-card' },
-      h('p', {}, 'The scores page needs your website to run PHP, so the game can save each child’s scores. See “Students and scores” in the README.'), h('p', { class: 'help' }, e.message)));
+      h('p', {}, 'Scores aren’t set up on this website yet. Open ', h('a', { href: '../parentswords/' }, 'Words & students'), ' – it checks your website and tells you exactly what’s missing.'), h('p', { class: 'help' }, e.message)));
     return;
   }
   try { weeks = await fetchWeeks(); } catch { weeks = []; }

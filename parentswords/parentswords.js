@@ -9,7 +9,7 @@ let tab = Store.get('wordsTab', 'english');           // english | spanish | stu
 let setFilter = Store.get('wordsSet', 'set1');         // which English set is showing ('' = lists for everyone)
 let editing = null;
 let dirty = false;
-let server = { php: false, ready: false };
+let server = { php: false, ready: false, problem: null };
 let password = '';
 let unlocked = false;
 let students = [];
@@ -74,6 +74,7 @@ function render() {
     h('div', { class: 'p-top' }, h('a', { href: '../' }, '← Back to the game'), h('a', { href: '../parents/' }, '📊 Scores')),
     h('h1', {}, 'Words & students ✏️'),
     h('p', { class: 'small' }, 'Each list switches on by itself at midday on its start date – English on Tuesdays, Spanish on Thursdays, straight after the test.'),
+    server.ready && server.problem ? setupHelp() : '',
     loginCard(),
     h('div', { class: 'tabs' },
       [['english', '📝 English'], ['spanish', '🇪🇸 Spanish'], ['students', '👧 Students']].map(([id, label]) =>
@@ -90,8 +91,7 @@ function switchTab(id) {
 function loginCard() {
   if (unlocked) return h('div', { class: 'p-note ok' }, '🔓 Unlocked – you can save words and students. ',
     h('button', { class: 'linkish', onclick: () => { unlocked = false; password = ''; Store.del('adminPw'); render(); } }, 'Lock'));
-  if (!server.php) return h('div', { class: 'p-note' }, 'ℹ️ Your website isn’t running PHP, so changes can’t be saved straight from this page and students can’t be added. You can still edit the words, then press ', h('b', {}, 'Download'), ' and upload words.csv yourself.');
-  if (!server.ready) return h('div', { class: 'p-note' }, 'ℹ️ To save from this page, set a password first: copy ', h('code', {}, 'api/config.example.php'), ' to ', h('code', {}, 'api/config.php'), ' on your website and change “change-me”.');
+  if (!server.ready) return setupHelp();
   const pw = h('input', { type: 'password', placeholder: 'Grown-ups’ password', autocomplete: 'current-password' });
   const remember = h('input', { type: 'checkbox' });
   const msg = h('span', { class: 'help' });
@@ -210,7 +210,7 @@ async function loadStudents() {
 const newPin = () => String(Math.floor(1000 + Math.random() * 9000));
 function studentsCard() {
   if (!unlocked) return h('section', { class: 'p-card' }, h('h2', {}, '👧 Students'),
-    h('p', {}, server.ready ? 'Unlock above with the grown-ups’ password to add students and choose their English group.' : 'Students need PHP and a password set up on your website – see the README.'));
+    server.ready ? h('p', {}, 'Unlock above with the grown-ups’ password to add students and choose their English group.') : h('p', {}, 'Students can be added once the setup steps at the top of this page are done.'));
   const sets = allSets();
   const msg = h('div', { class: 'help', 'aria-live': 'polite' }, studentsNote);
   studentsNote = '';
@@ -291,9 +291,61 @@ function download() {
 }
 window.addEventListener('beforeunload', (e) => { if (dirty || studentsDirty) { e.preventDefault(); e.returnValue = ''; } });
 
+/* ---------- working out what's missing on the website ---------- */
+async function diagnose() {
+  const s = { php: false, ready: false, problem: null };
+  let r, text;
+  try { r = await fetch('../api/check.php', { cache: 'no-store' }); text = await r.text(); }
+  catch { s.problem = { title: 'I couldn’t reach the website’s api folder.', steps: ['Check your internet connection and reload this page.'] }; return s; }
+  if (location.protocol === 'file:') { s.problem = { title: 'This page is open from your computer, not from your website.', steps: ['Open it from your website’s address instead, for example yoursite.com/words/parentswords/'] }; return s; }
+  if (r.status === 404) {
+    s.problem = { title: 'The api folder is missing from your website.', steps: [
+      'Upload the whole api folder into the same folder as the game’s index.html (so you have …/api/check.php, …/api/users.php and the rest).',
+      'Then reload this page.'] };
+    return s;
+  }
+  if (/^\s*<\?php/.test(text)) {
+    s.problem = { title: 'Your website isn’t running PHP – it sent back the PHP code as plain text instead of running it.', steps: [
+      'In your hosting control panel, look for “PHP” or “Select PHP version” and switch PHP on (version 7.4 or newer) for this site.',
+      'If your hosting doesn’t offer PHP at all (some “static only” or website-builder plans don’t), students and scores can’t work there – but the game and Download still do.',
+      'Until then, don’t upload a config.php: without PHP anyone could read the password in it.'] };
+    return s;
+  }
+  let j = null;
+  try { j = JSON.parse(text); } catch { /* not JSON */ }
+  if (!j) {
+    s.problem = { title: `PHP ran but hit an error (the website answered “${r.status}”).`, steps: [
+      'The usual cause is an old PHP version. In your hosting control panel choose PHP 7.4 or newer (8.x is best).',
+      'Your host’s “error log” will say exactly what went wrong if that doesn’t fix it.'] };
+    return s;
+  }
+  s.php = true;
+  const steps = [];
+  if (!j.phpOk) steps.push(`Your website has PHP ${j.php}, which is too old. Choose PHP 7.4 or newer in your hosting control panel.`);
+  if (!j.configFile) steps.push('In the api folder on your website, make a copy of config.example.php and name the copy config.php (exactly that, all lower case, ending .php – not config.php.txt).');
+  if (!j.passwordSet) steps.push(j.passwordIsDefault || !j.configFile
+    ? 'Open config.php and change change-me to your own password, then save it.'
+    : 'config.php is there but I can’t read a password from it. It should contain:  return [\'password\' => \'your password\'];');
+  if (!j.canWriteWords) steps.push('The website isn’t allowed to change words.csv. In your file manager, set words.csv’s permissions to 664 (or ask your host to make it writable).');
+  if (!j.canWriteData) steps.push('The website isn’t allowed to create its data folder. Create a folder called data next to index.html and set its permissions to 755 (or 775).');
+  s.ready = j.passwordSet && j.phpOk;
+  if (steps.length) s.problem = { title: s.ready ? 'Nearly there – one more thing:' : 'PHP is working ✓ – a couple of steps left:', steps };
+  return s;
+}
+function setupHelp() {
+  const p = server.problem || { title: 'Setup isn’t finished.', steps: [] };
+  return h('section', { class: 'p-card setup' },
+    h('h2', {}, '🛠️ Setting up saving & students'),
+    h('p', { class: 'setup-title' }, p.title),
+    p.steps.length ? h('ol', {}, p.steps.map((t) => h('li', {}, t))) : null,
+    h('div', { class: 'actions', style: 'justify-content:flex-start' },
+      h('button', { class: 'btn btn-go', onclick: async (e) => { e.target.disabled = true; e.target.textContent = 'Checking…'; server = await diagnose(); render(); } }, '🔄 Check again')),
+    h('p', { class: 'help' }, 'Meanwhile you can still edit words below and use Download to upload words.csv yourself.'));
+}
+
 /* ---------- start ---------- */
 (async function start() {
-  try { const j = await api('users.php'); server = { php: true, ready: !!j.ready }; } catch { server = { php: false, ready: false }; }
+  server = await diagnose();
   try { weeks = await fetchWeeks(); }
   catch (e) { app.replaceChildren(h('div', { class: 'p-card' }, h('h1', {}, 'Couldn’t open words.csv'), h('p', {}, e.message))); return; }
   const saved = Store.get('adminPw', '');

@@ -92,3 +92,8 @@ table.students td, table.students th { padding-left: 3px; padding-right: 3px; }
 details.recent summary { cursor: pointer; }
 .tag { background: #ece6ff; border-radius: 6px; padding: 0 .4em; color: var(--purple); }
 h3 { font-size: 1rem; margin: 1em 0 .2em; }
+
+.setup { border: 3px solid var(--amber); }
+.setup-title { font-weight: 600; }
+.setup ol { padding-left: 1.3em; margin: .4em 0; }
+.setup li { margin-bottom: .6em; font-size: .92rem; line-height: 1.5; }
