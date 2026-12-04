@@ -106,6 +106,7 @@ let DATA = null;
 let WORDS_TEXT = null;
 let USERS = [];        // [{ name, set }] from api/users.php – empty if not set up
 let USER = null;       // who is playing
+let usersStatus = 'none'; // 'none' = no PHP/api, 'notready' = no password yet, 'ready'
 let loadProblem = null;
 const state = { week: {} };
 const userKey = () => (USER ? USER.name : '_');
@@ -165,7 +166,8 @@ async function loadUsers() {
     const r = await fetch('api/users.php', { cache: 'no-store' });
     const j = await r.json();
     USERS = Array.isArray(j.users) ? j.users : [];
-  } catch { USERS = []; }
+    usersStatus = j.ready ? 'ready' : 'notready';
+  } catch { USERS = []; usersStatus = 'none'; }
 }
 function chooseUser(u) {
   USER = u;
@@ -372,7 +374,11 @@ function homeScreen() {
       USERS.length > 1 ? h('button', { class: 'btn btn-ghost btn-switch', onclick: whoScreen }, `Not ${USER ? USER.name : 'you'}? Change player`) : null,
       h('p', { class: 'lead' }, 'What do you want to practise today?'),
       h('div', { class: 'subject-grid' }, cards),
-      h('div', { class: 'star-bank' }, h('span', { class: 'star-big' }, '⭐'), h('span', {}, h('b', {}, stars), ` star${stars === 1 ? '' : 's'} won this week`))));
+      h('div', { class: 'star-bank' }, h('span', { class: 'star-big' }, '⭐'), h('span', {}, h('b', {}, stars), ` star${stars === 1 ? '' : 's'} won this week`)),
+      USERS.length ? null : h('p', { class: 'grownup-hint' }, '👩‍🏫 Grown-ups: ',
+        usersStatus === 'ready' ? 'add the children on the ' : 'to let each child pick their name and save scores, finish the setup on the ',
+        h('a', { href: 'parentswords/' }, 'Words & students'), ' page',
+        usersStatus === 'ready' ? ' (👧 Students tab). Then they’ll see a “Who’s playing?” screen here.' : '.')));
 }
 
 function whoScreen() {

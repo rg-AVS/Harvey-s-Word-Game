@@ -273,3 +273,6 @@ select { font: inherit; font-size: .9rem; padding: .4em .6em; border-radius: 10p
 .who-btn.c4 { background: linear-gradient(160deg, #f472b6, #db2777); }
 .who-btn.c5 { background: linear-gradient(160deg, #facc15, #ca8a04); }
 .btn-switch { min-height: 40px; padding: .3em .9em; font-size: .85rem; margin-bottom: 6px; }
+
+.grownup-hint { font-size: .8rem; color: var(--muted); margin-top: 28px; }
+.grownup-hint a { color: var(--purple); font-weight: 600; }
